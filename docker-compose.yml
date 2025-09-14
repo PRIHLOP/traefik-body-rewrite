@@ -1,0 +1,36 @@
+services:
+  traefik:
+    image: traefik:v3
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./:/plugins-local/src/github.com/PRIHLOP/traefik-body-rewrite
+    command:
+      - --log.level=DEBUG
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --experimental.localPlugins.body-rewrite.modulename=github.com/PRIHLOP/traefik-body-rewrite
+      - --accesslog=true
+      - --accesslog.format=json
+      - --accesslog.fields.headers.defaultmode=keep
+    ports:
+      - "80:80"
+      - "8081:8080" # Traefik dashboard
+    depends_on:
+      - testserver
+
+  testserver:
+    build: ./testserver
+    expose:
+      - "8080"
+    labels:
+      - traefik.enable=true
+      - traefik.http.middlewares.body-rewrite.plugin.body-rewrite.headerName=Origin
+      - traefik.http.middlewares.body-rewrite.plugin.body-rewrite.replacementPattern=https://origin
+      - traefik.http.middlewares.body-rewrite.plugin.body-rewrite.replacement={header}$1
+      - traefik.http.middlewares.body-rewrite.plugin.body-rewrite.debug=true
+      - traefik.http.routers.testserver-http.rule=Host(`localhost`)
+      - traefik.http.routers.testserver-http.entrypoints=web
+      - traefik.http.routers.testserver-http.service=testserver
+      - traefik.http.routers.testserver-http.middlewares=body-rewrite
+      - traefik.http.services.testserver.loadbalancer.server.port=8080
